@@ -4,6 +4,14 @@ plugins {
     id 'org.jetbrains.kotlin.android' version '1.9.22' apply false
 }
 
+// GARANTIA DE REPOSITÓRIOS
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
 task clean(type: Delete) {
     delete rootProject.layout.buildDirectory
 }
