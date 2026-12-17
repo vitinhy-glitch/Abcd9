@@ -22,14 +22,29 @@ jobs:
 
     - name: Install Gradle 8.5
       run: |
+        # Baixa o Gradle 8.5 especificamente
         wget https://services.gradle.org/distributions/gradle-8.5-bin.zip
+        # Verifica se o download funcionou
+        if [ $? -ne 0 ]; then
+            echo "Falha no download do Gradle 8.5"
+            exit 1
+        fi
+        
+        # Extrai
         unzip gradle-8.5-bin.zip
+        # Confere a versão extraída
+        ls -la
+        # Define o PATH
         export GRADLE_HOME=$PWD/gradle-8.5
         export PATH=$GRADLE_HOME/bin:$PATH
+        
+        # Confirma que o Gradle correto está no PATH
         gradle --version
 
     - name: Build APK
-      run: gradle assembleRelease --no-daemon
+      run: |
+        # Usa o Gradle 8.5 explicitamente
+        gradle assembleRelease --no-daemon --warning-mode all
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
