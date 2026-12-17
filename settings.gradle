@@ -6,13 +6,8 @@ pluginManagement {
     }
 }
 
-dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories {
-        google()
-        mavenCentral()
-    }
-}
+// Removido o dependencyResolutionManagement para evitar o erro de mutação
+// O Gradle usará os repositórios definidos no build.gradle raiz ou no app
 
 rootProject.name = "RzToxicCheat"
 include ':app'
