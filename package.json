@@ -1,0 +1,5 @@
+{
+  "name": "rztoxic-cheat",
+  "version": "1.0.0",
+  "scripts": { "build": "gradle assembleRelease" }
+}
