@@ -1,3 +1,4 @@
+
 package com.rztoxic.freefirecheat
 
 import android.app.Activity
@@ -103,4 +104,28 @@ class MainActivity : Activity() {
 
     private fun createPanel() {
         panelView = LinearLayout(this)
-        panelView
+        panelView.orientation = LinearLayout.VERTICAL
+        panelView.setBackgroundColor(Color.parseColor("#222222"))
+        panelView.setPadding(20, 20, 20, 20)
+        panelView.visibility = View.GONE
+
+        val title = TextView(this).apply {
+            text = "Rz Toxic Cheats"
+            setTextColor(Color.RED)
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 20)
+        }
+        panelView.addView(title)
+
+        val btnScan = Button(this).apply {
+            text = "Scan Offsets"
+            setBackgroundColor(Color.parseColor("#1976D2"))
+            setTextColor(Color.WHITE)
+            setOnClickListener {
+                nativeScanOffsets()
+            }
+        }
+        panelView.addView(btnScan)
+
+        val btnAimbot
