@@ -1,4 +1,3 @@
-
 package com.rztoxic.freefirecheat
 
 import android.app.Activity
@@ -128,4 +127,71 @@ class MainActivity : Activity() {
         }
         panelView.addView(btnScan)
 
-        val btnAimbot
+        val btnAimbot = Button(this).apply {
+            text = "Ativar Aimbot"
+            setBackgroundColor(Color.parseColor("#333333"))
+            setTextColor(Color.WHITE)
+            setOnClickListener {
+                val newState = text != "Aimbot: ON"
+                nativeToggleAimbot(newState)
+                text = if (newState) "Aimbot: ON" else "Ativar Aimbot"
+                setBackgroundColor(if (newState) Color.parseColor("#4CAF50") else Color.parseColor("#333333"))
+            }
+        }
+        panelView.addView(btnAimbot)
+
+        val btnRecoil = Button(this).apply {
+            text = "Ativar No Recoil"
+            setBackgroundColor(Color.parseColor("#333333"))
+            setTextColor(Color.WHITE)
+            setOnClickListener {
+                val newState = text != "No Recoil: ON"
+                nativeToggleRecoil(newState)
+                text = if (newState) "No Recoil: ON" else "Ativar No Recoil"
+                setBackgroundColor(if (newState) Color.parseColor("#4CAF50") else Color.parseColor("#333333"))
+            }
+        }
+        panelView.addView(btnRecoil)
+
+        val btnClose = Button(this).apply {
+            text = "Fechar"
+            setBackgroundColor(Color.parseColor("#555555"))
+            setTextColor(Color.WHITE)
+            setOnClickListener { togglePanel() }
+        }
+        panelView.addView(btnClose)
+
+        val pParams = params.copy()
+        pParams.gravity = Gravity.CENTER
+        windowManager.addView(panelView, pParams)
+    }
+
+    private fun togglePanel() {
+        panelView.visibility = if (panelView.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+    }
+
+    private fun makeDraggable(view: View) {
+        var initialX = 0
+        var initialY = 0
+        var initialTouchX = 0f
+        var initialTouchY = 0f
+        view.setOnTouchListener { v, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    initialX = params.x
+                    initialY = params.y
+                    initialTouchX = event.rawX
+                    initialTouchY = event.rawY
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    params.x = initialX + (event.rawX - initialTouchX).toInt()
+                    params.y = initialY + (event.rawY - initialTouchY).toInt()
+                    windowManager.updateViewLayout(v, params)
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+}
