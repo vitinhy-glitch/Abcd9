@@ -137,7 +137,7 @@ uintptr_t autoScanWorld(uint32_t pid, uintptr_t base) {
         if (remoteRead(pid, candidateAddr, &candidatePtr, sizeof(candidatePtr))) {
             // Verifica se o ponteiro é "plausível" (aponta para uma região de memória do processo)
             if (candidatePtr > 0x10000000 && candidatePtr < 0x7FFFFFFFFFFF) {
-                LOGI("Possível UWorld encontrada em: 0x%lx", candidatePtr);
+                LOGI("Possível UWorld encontrada em: 0x%" PRIxPTR, candidatePtr);
                 return candidatePtr;
             }
         }
@@ -163,7 +163,7 @@ void cheatLoop(uint32_t pid) {
         LOGE("Base Address não encontrada. O jogo está aberto?");
         return;
     }
-    LOGI("Base Address: 0x%lx", g_baseAddress);
+    LOGI("Base Address: 0x%" PRIxPTR, g_baseAddress);
 
     // Tenta achar a UWorld automaticamente
     g_worldPtr = autoScanWorld(pid, g_baseAddress);
