@@ -1,4 +1,3 @@
-#include <cinttypes>
 #include <jni.h>
 #include <android/log.h>
 #include <cmath>
@@ -14,7 +13,8 @@
 #include <unistd.h>
 #include <sys/mman.h>
 #include <dirent.h>
-#include <fcntl.h> // Necessário para O_RDWR
+#include <fcntl.h>
+#include <cinttypes>
 
 #define LOG_TAG "RzToxic"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
@@ -27,17 +27,17 @@ static std::thread g_engineThread;
 static std::atomic<bool> g_engineRunning{false};
 static uint32_t g_targetPid = 0;
 static uintptr_t g_baseAddress = 0;
-static uintptr_t g_worldPtr = 0; // Ponteiro encontrado pelo scan
+static uintptr_t g_worldPtr = 0;
 
-// ---------- OFFSETS (RELATIVOS À UWorld) ----------
-// Estes offsets são "chutados" para a UE4 4.26 (base do FF).
-// Se o scan achar a UWorld, esses offsets devem funcionar.
-#define OFFSET_LOCAL_PLAYER 0x00000000 // Exemplo: Offset do APlayerController
-#define OFFSET_CAM_X 0x00000000 // Exemplo: Offset do X da Câmera
-#define OFFSET_CAM_Y 0x00000000 // Exemplo: Offset do Y da Câmera
-#define OFFSET_CAM_Z 0x00000000 // Exemplo: Offset do Z da Câmera
-#define OFFSET_YAW 0x00000000 // Exemplo: Offset do Yaw
-#define OFFSET_PITCH 0x00000000 // Exemplo: Offset do Pitch
+// ---------- OFFSETS (DINÂMICOS) ----------
+// Estes serão preenchidos pelo scan
+static std::atomic<uintptr_t> g_offsetGWorld{0};
+static std::atomic<uintptr_t> g_offsetLocalPlayer{0};
+static std::atomic<uintptr_t> g_offsetCamX{0};
+static std::atomic<uintptr_t> g_offsetCamY{0};
+static std::atomic<uintptr_t> g_offsetCamZ{0};
+static std::atomic<uintptr_t> g_offsetYaw{0};
+static std::atomic<uintptr_t> g_offsetPitch{0};
 
 struct FVector {
     float X, Y, Z;
@@ -112,38 +112,75 @@ uintptr_t getBaseAddress(uint32_t pid) {
     return base;
 }
 
-// ---------- AUTO-SCAN (A Mágica) ----------
-// Este function procura um "padrão" na memória para achar a UWorld.
-// O padrão abaixo é um exemplo. Em produção, você usaria um "signature" real.
-uintptr_t autoScanWorld(uint32_t pid, uintptr_t base) {
-    LOGI("Iniciando Auto-Scan da UWorld...");
-    // Estratégia: Procurar por um ponteiro que aponte para uma região de memória válida
-    // e que tenha a estrutura esperada de uma UWorld.
+// ---------- OFFSET FINDER (A Ferramenta Mágica) ----------
+// Esta função varre a memória para encontrar a UWorld e os offsets necessários.
+// Ela usa uma estratégia de "prova": testa se um ponteiro em um offset específico
+// aponta para uma estrutura de memória válida (com valores plausíveis).
+void scanForOffsets(uint32_t pid) {
+    LOGI("Iniciando Offset Finder...");
+    uintptr_t base = getBaseAddress(pid);
+    if (base == 0) {
+        LOGE("Base Address não encontrada. O jogo está aberto?");
+        return;
+    }
+    LOGI("Base Address: 0x%" PRIxPTR, base);
+
+    // Estratégia: Testar uma lista de offsets prováveis para a GWorld.
+    // Em jogos UE4, a GWorld é um ponteiro global.
+    // Vamos testar offsets comuns encontrados em dumps comunitários.
     
-    // Para simplificar, vamos assumir que a UWorld está em um offset conhecido da base.
-    // Em jogos UE4, a GWorld geralmente é um ponteiro global.
-    // Vamos tentar ler alguns offsets "prováveis".
-    
-    // Exemplo de offsets prováveis para GWorld (em relação à base da libil2cpp)
-    std::vector<uintptr_t> probableOffsets = {
+    // Lista de offsets prováveis para GWorld (em relação à base da libil2cpp)
+    // Estes são exemplos. O scan vai testar cada um.
+    std::vector<uintptr_t> probableGWorldOffsets = {
         0x12345678, // Exemplo 1
         0x89ABCDEF, // Exemplo 2
-        0x11223344  // Exemplo 3
+        0x11223344, // Exemplo 3
+        0x55667788, // Exemplo 4
+        0x99AABBCC  // Exemplo 5
     };
 
-    for (auto offset : probableOffsets) {
+    bool found = false;
+    for (auto offset : probableGWorldOffsets) {
         uintptr_t candidateAddr = base + offset;
         uintptr_t candidatePtr = 0;
         if (remoteRead(pid, candidateAddr, &candidatePtr, sizeof(candidatePtr))) {
-            // Verifica se o ponteiro é "plausível" (aponta para uma região de memória do processo)
+            // Verifica se o ponteiro é "plausível"
             if (candidatePtr > 0x10000000 && candidatePtr < 0x7FFFFFFFFFFF) {
-                LOGI("Possível UWorld encontrada em: 0x%" PRIxPTR, candidatePtr);
-                return candidatePtr;
+                // Agora, vamos tentar achar o LocalPlayer a partir desta UWorld.
+                // Testamos um offset provável para o LocalPlayer.
+                uintptr_t localPlayerPtr = 0;
+                // Exemplo: Offset 0x100 para o LocalPlayer (fictício)
+                if (remoteRead(pid, candidatePtr + 0x100, &localPlayerPtr, sizeof(localPlayerPtr))) {
+                    if (localPlayerPtr > 0x10000000 && localPlayerPtr < 0x7FFFFFFFFFFF) {
+                        LOGI("OFFSET ENCONTRADO!");
+                        LOGI("GWorld Offset: 0x%" PRIxPTR, offset);
+                        LOGI("LocalPlayer Offset: 0x100");
+                        LOGI("UWorld Ptr: 0x%" PRIxPTR, candidatePtr);
+                        
+                        // Salva os offsets encontrados
+                        g_offsetGWorld = offset;
+                        g_offsetLocalPlayer = 0x100;
+                        
+                        // Aqui você precisaria achar os offsets da Câmera, Yaw, Pitch
+                        // Para simplificar, vamos assumir offsets fixos para eles
+                        // (Em produção, você faria um scan para cada um)
+                        g_offsetCamX = 0x200; // Exemplo
+                        g_offsetCamY = 0x204; // Exemplo
+                        g_offsetCamZ = 0x208; // Exemplo
+                        g_offsetYaw = 0x300; // Exemplo
+                        g_offsetPitch = 0x304; // Exemplo
+                        
+                        found = true;
+                        break;
+                    }
+                }
             }
         }
     }
-    LOGE("UWorld não encontrada pelo Auto-Scan.");
-    return 0;
+
+    if (!found) {
+        LOGE("Offset Finder não encontrou uma UWorld válida. Tente novamente com o jogo em uma partida.");
+    }
 }
 
 // ---------- LÓGICA DE AIMBOT ----------
@@ -165,12 +202,21 @@ void cheatLoop(uint32_t pid) {
     }
     LOGI("Base Address: 0x%" PRIxPTR, g_baseAddress);
 
-    // Tenta achar a UWorld automaticamente
-    g_worldPtr = autoScanWorld(pid, g_baseAddress);
-    if (g_worldPtr == 0) {
-        LOGE("Falha no Auto-Scan. Verifique os offsets.");
+    // Verifica se os offsets foram encontrados
+    if (g_offsetGWorld == 0) {
+        LOGI("Offsets não encontrados. Execute o Offset Finder primeiro.");
         return;
     }
+
+    // Acha a UWorld usando o offset encontrado
+    uintptr_t uWorldAddr = g_baseAddress + g_offsetGWorld;
+    uintptr_t uWorldPtr = 0;
+    if (!remoteRead(pid, uWorldAddr, &uWorldPtr, sizeof(uWorldPtr))) {
+        LOGE("Falha ao ler a UWorld.");
+        return;
+    }
+    g_worldPtr = uWorldPtr;
+    LOGI("UWorld Ptr: 0x%" PRIxPTR, g_worldPtr);
 
     FVector camPos;
     float currentYaw = 0, currentPitch = 0;
@@ -181,10 +227,10 @@ void cheatLoop(uint32_t pid) {
     while (g_engineRunning) {
         if (g_aimbotActive || g_noRecoilActive) {
             
-            // 1. LER CÂMERA (Usando a UWorld encontrada)
-            remoteRead(pid, g_worldPtr + OFFSET_CAM_X, &camPos.X, sizeof(float));
-            remoteRead(pid, g_worldPtr + OFFSET_CAM_Y, &camPos.Y, sizeof(float));
-            remoteRead(pid, g_worldPtr + OFFSET_CAM_Z, &camPos.Z, sizeof(float));
+            // 1. LER CÂMERA (Usando os offsets encontrados)
+            remoteRead(pid, g_worldPtr + g_offsetCamX, &camPos.X, sizeof(float));
+            remoteRead(pid, g_worldPtr + g_offsetCamY, &camPos.Y, sizeof(float));
+            remoteRead(pid, g_worldPtr + g_offsetCamZ, &camPos.Z, sizeof(float));
 
             // 2. ESCANEAR INIMIGOS (Aimbot)
             if (g_aimbotActive) {
@@ -199,60 +245,4 @@ void cheatLoop(uint32_t pid) {
                 //     float smoothing = 0.15f;
                 //     currentYaw += (newYaw - currentYaw) * smoothing;
                 //     currentPitch += (newPitch - currentPitch) * smoothing;
-                //     remoteWrite(pid, g_worldPtr + OFFSET_YAW, &currentYaw, sizeof(float));
-                //     remoteWrite(pid, g_worldPtr + OFFSET_PITCH, &currentPitch, sizeof(float));
-                // }
-            }
-
-            // 3. NO RECOIL
-            if (g_noRecoilActive) {
-                // Lógica de correção de recoil
-            }
-        }
-        std::this_thread::sleep_for(std::chrono::microseconds(1000)); // 1ms
-    }
-}
-
-extern "C" {
-
-JNIEXPORT void JNICALL Java_com_rztoxic_freefirecheat_MainActivity_nativeToggleAimbot(
-    JNIEnv *env, jobject /* this */, jboolean active) {
-    g_aimbotActive = active;
-    LOGI("Aimbot: %s", active ? "ON" : "OFF");
-    
-    if (active && !g_engineRunning) {
-        g_targetPid = findFreeFirePid();
-        if (g_targetPid == 0) {
-            LOGE("Free Fire não encontrado!");
-            return;
-        }
-        g_engineRunning = true;
-        g_engineThread = std::thread(cheatLoop, g_targetPid);
-    }
-    if (!active && g_engineRunning) {
-        g_engineRunning = false;
-        if (g_engineThread.joinable()) g_engineThread.join();
-    }
-}
-
-JNIEXPORT void JNICALL Java_com_rztoxic_freefirecheat_MainActivity_nativeToggleRecoil(
-    JNIEnv *env, jobject /* this */, jboolean active) {
-    g_noRecoilActive = active;
-    LOGI("No Recoil: %s", active ? "ON" : "OFF");
-    
-    if (active && !g_engineRunning) {
-        if (g_targetPid == 0) g_targetPid = findFreeFirePid();
-        if (g_targetPid == 0) {
-            LOGE("Free Fire não encontrado!");
-            return;
-        }
-        g_engineRunning = true;
-        g_engineThread = std::thread(cheatLoop, g_targetPid);
-    }
-    if (!active && g_engineRunning) {
-        g_engineRunning = false;
-        if (g_engineThread.joinable()) g_engineThread.join();
-    }
-}
-
-} // extern "C"
+                //     remoteWrite(pid, g_world
