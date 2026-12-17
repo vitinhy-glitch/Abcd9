@@ -20,30 +20,28 @@ jobs:
         java-version: '17'
         distribution: 'temurin'
 
-    - name: Install Gradle 8.5
+    - name: Install Specific Gradle 8.5
       run: |
-        # Baixa o Gradle 8.5 especificamente
-        wget https://services.gradle.org/distributions/gradle-8.5-bin.zip
-        # Verifica se o download funcionou
-        if [ $? -ne 0 ]; then
-            echo "Falha no download do Gradle 8.5"
-            exit 1
-        fi
+        # Define a pasta de trabalho
+        WORKDIR=$HOME/gradle-8.5
+        
+        # Baixa o Gradle 8.5
+        wget https://services.gradle.org/distributions/gradle-8.5-bin.zip -P /tmp/
         
         # Extrai
-        unzip gradle-8.5-bin.zip
-        # Confere a versão extraída
-        ls -la
-        # Define o PATH
-        export GRADLE_HOME=$PWD/gradle-8.5
-        export PATH=$GRADLE_HOME/bin:$PATH
+        unzip /tmp/gradle-8.5-bin.zip -d $WORKDIR
         
-        # Confirma que o Gradle correto está no PATH
-        gradle --version
+        # Verifica a versão extraída
+        $WORKDIR/gradle-8.5/bin/gradle --version
+        
+        # Cria um symlink para garantir que o 'gradle' no PATH seja o 8.5
+        ln -sf $WORKDIR/gradle-8.5/bin/gradle /usr/local/bin/gradle
 
     - name: Build APK
       run: |
-        # Usa o Gradle 8.5 explicitamente
+        # Confirma a versão novamente
+        gradle --version
+        # Executa o build
         gradle assembleRelease --no-daemon --warning-mode all
 
     - name: Upload APK
