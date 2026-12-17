@@ -208,8 +208,81 @@ void cheatLoop(uint32_t pid) {
 
             if (g_aimbotActive) {
                 // Lógica de iteração de atores (simplificada)
-                if (targetFound) {
+                // Em produção, você leria a lista de atores aqui
+                // Para o exemplo, assumimos que um alvo foi encontrado
+                // if (targetFound) {
                     float newYaw, newPitch;
+                    // Calcular mira para o alvo
                     calculateAim(camPos, bestTargetPos, newYaw, newPitch);
                     float smoothing = 0.15f;
-                    currentYaw += (newYaw -
+                    currentYaw += (newYaw - currentYaw) * smoothing;
+                    currentPitch += (newPitch - currentPitch) * smoothing;
+                    remoteWrite(pid, g_worldPtr + g_offsetYaw, &currentYaw, sizeof(float));
+                    remoteWrite(pid, g_worldPtr + g_offsetPitch, &currentPitch, sizeof(float));
+                // }
+            }
+
+            if (g_noRecoilActive) {
+                // Lógica de No Recoil
+                // Aplica correção de pitch/yaw
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::microseconds(1000));
+    }
+}
+
+extern "C" {
+
+JNIEXPORT void JNICALL Java_com_rztoxic_freefirecheat_MainActivity_nativeToggleAimbot(
+    JNIEnv *env, jobject /* this */, jboolean active) {
+    g_aimbotActive = active;
+    LOGI("Aimbot: %s", active ? "ON" : "OFF");
+    
+    if (active && !g_engineRunning) {
+        g_targetPid = findFreeFirePid();
+        if (g_targetPid == 0) {
+            LOGE("Free Fire não encontrado!");
+            return;
+        }
+        g_engineRunning = true;
+        g_engineThread = std::thread(cheatLoop, g_targetPid);
+    }
+    if (!active && g_engineRunning) {
+        g_engineRunning = false;
+        if (g_engineThread.joinable()) g_engineThread.join();
+    }
+}
+
+JNIEXPORT void JNICALL Java_com_rztoxic_freefirecheat_MainActivity_nativeToggleRecoil(
+    JNIEnv *env, jobject /* this */, jboolean active) {
+    g_noRecoilActive = active;
+    LOGI("No Recoil: %s", active ? "ON" : "OFF");
+    
+    if (active && !g_engineRunning) {
+        if (g_targetPid == 0) g_targetPid = findFreeFirePid();
+        if (g_targetPid == 0) {
+            LOGE("Free Fire não encontrado!");
+            return;
+        }
+        g_engineRunning = true;
+        g_engineThread = std::thread(cheatLoop, g_targetPid);
+    }
+    if (!active && g_engineRunning) {
+        g_engineRunning = false;
+        if (g_engineThread.joinable()) g_engineThread.join();
+    }
+}
+
+JNIEXPORT void JNICALL Java_com_rztoxic_freefirecheat_MainActivity_nativeScanOffsets(
+    JNIEnv *env, jobject /* this */) {
+    if (g_targetPid == 0) {
+        g_targetPid = findFreeFirePid();
+        if (g_targetPid == 0) {
+            LOGE("Free Fire não encontrado!");
+            return;
+        }
+    }
+    scanForOffsets(g_targetPid);
+}
+
+} // extern "C"
